@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from . import models, schemas
 from .audio import prepare_audio, sha256_of_file
+from .audio_pipeline import run_pipeline
 from .database import Base, engine, get_db
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
@@ -134,3 +135,13 @@ def get_analysis(analysis_id: uuid.UUID, db: Session = Depends(get_db)):
             for lr in layers
         ],
     )
+
+
+@app.post("/api/v1/audio/{audio_id}/pipeline")
+def run_audio_pipeline(audio_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Phase 2: ek uploaded audio par noise reduction + spectrogram."""
+    audio = db.query(models.AudioFile).filter(
+        models.AudioFile.id == audio_id).first()
+    if not audio:
+        raise HTTPException(status_code=404, detail="Audio not found")
+    return run_pipeline(audio.file_path, out_dir=str(UPLOAD_DIR))
