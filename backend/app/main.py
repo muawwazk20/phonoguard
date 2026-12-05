@@ -18,6 +18,7 @@ from . import models, schemas
 from .audio import prepare_audio, sha256_of_file
 from .audio_pipeline import run_pipeline
 from .physics_layers import run_physics_layers
+from .ml_layers import run_ml_layers
 from .database import Base, engine, get_db
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
@@ -156,3 +157,13 @@ def run_physics(audio_id: uuid.UUID, db: Session = Depends(get_db)):
     if not audio:
         raise HTTPException(status_code=404, detail="Audio not found")
     return run_physics_layers(audio.file_path)
+
+
+@app.post("/api/v1/audio/{audio_id}/ml")
+def run_ml(audio_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Phase 4: ek uploaded audio par 3 ML layers."""
+    audio = db.query(models.AudioFile).filter(
+        models.AudioFile.id == audio_id).first()
+    if not audio:
+        raise HTTPException(status_code=404, detail="Audio not found")
+    return run_ml_layers(audio.file_path)
