@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from . import models, schemas
 from .audio import prepare_audio, sha256_of_file
 from .audio_pipeline import run_pipeline
+from .physics_layers import run_physics_layers
 from .database import Base, engine, get_db
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
@@ -145,3 +146,13 @@ def run_audio_pipeline(audio_id: uuid.UUID, db: Session = Depends(get_db)):
     if not audio:
         raise HTTPException(status_code=404, detail="Audio not found")
     return run_pipeline(audio.file_path, out_dir=str(UPLOAD_DIR))
+
+
+@app.post("/api/v1/audio/{audio_id}/physics")
+def run_physics(audio_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Phase 3: ek uploaded audio par 8 physics layers."""
+    audio = db.query(models.AudioFile).filter(
+        models.AudioFile.id == audio_id).first()
+    if not audio:
+        raise HTTPException(status_code=404, detail="Audio not found")
+    return run_physics_layers(audio.file_path)
