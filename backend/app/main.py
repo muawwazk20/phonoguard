@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from . import models, schemas
@@ -19,6 +20,8 @@ from .audio import prepare_audio, sha256_of_file
 from .audio_pipeline import run_pipeline
 from .physics_layers import run_physics_layers
 from .ml_layers import run_ml_layers
+from .risk_engine import run_full_analysis
+from .fir_report import build_fir_report
 from .database import Base, engine, get_db
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "uploads"))
@@ -167,3 +170,34 @@ def run_ml(audio_id: uuid.UUID, db: Session = Depends(get_db)):
     if not audio:
         raise HTTPException(status_code=404, detail="Audio not found")
     return run_ml_layers(audio.file_path)
+
+
+@app.post("/api/v1/audio/{audio_id}/risk")
+def run_risk(audio_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Phase 5: ek uploaded audio par 11 layers + risk band."""
+    audio = db.query(models.AudioFile).filter(
+        models.AudioFile.id == audio_id).first()
+    if not audio:
+        raise HTTPException(status_code=404, detail="Audio not found")
+    return run_full_analysis(audio.file_path)
+
+
+@app.post("/api/v1/audio/{audio_id}/fir-report")
+def fir_report_endpoint(audio_id: uuid.UUID,
+                        db: Session = Depends(get_db)):
+    """Phase 5: ek uploaded audio ki FIR-style PDF report."""
+    audio = db.query(models.AudioFile).filter(
+        models.AudioFile.id == audio_id).first()
+    if not audio:
+        raise HTTPException(status_code=404, detail="Audio not found")
+    result = run_full_analysis(audio.file_path)
+    meta = {
+        "filename": audio.filename,
+        "audio_id": str(audio.id),
+        "file_hash": audio.file_hash,
+        "duration_seconds": audio.duration_seconds,
+    }
+    out_path = str(UPLOAD_DIR / f"{audio.id}_fir_report.pdf")
+    build_fir_report(result, meta, out_path)
+    return FileResponse(out_path, media_type="application/pdf",
+                        filename=f"phonoguard-fir-report-{audio.id}.pdf")
